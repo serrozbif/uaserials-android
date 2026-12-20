@@ -54,7 +54,7 @@ interface Actions {
     fun loadMore()
     fun loadCollections()
     fun search(query: String)
-    fun filter(genre: Genre?, year: Int?)
+    fun filter(genre: Genre?, year: Int?, byRating: Boolean)
     fun sort(byRating: Boolean)
     fun rate(movie: Movie)
     fun pick(title: String, options: List<String>, selected: String, onPick: (Int) -> Unit)

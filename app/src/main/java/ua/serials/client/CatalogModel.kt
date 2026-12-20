@@ -9,7 +9,12 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
+import org.jsoup.HttpStatusException
 import java.io.IOException
+
+private const val MIN_YEAR = 1980
+private val yearPattern = Regex("/best/(\\d{4})/")
+private fun yearOf(url: String) = yearPattern.find(url)?.groupValues?.get(1)?.toIntOrNull()
 
 enum class Screen { Home, Category, Search, Saved, Collections }
 
@@ -31,8 +36,10 @@ data class CatalogState(
     val collectionsFailed: Boolean = false,
     val parent: Screen = Screen.Home,
 ) {
-    /** Category pages are rating-ordered exactly when a year is chosen; search has its own switch. */
-    val sortedByRating get() = if (screen == Screen.Search) byRating else year != null
+    /** Category pages are rating-ordered when a year is chosen or "all years" rating mode is on; search has its own switch. */
+    val sortedByRating get() = if (screen == Screen.Search) byRating else year != null || byRating
+    /** Rating mode without a year: the newest year's ranking, then the next older year, and so on. */
+    val allYearsRanked get() = screen != Screen.Search && section != null && year == null && byRating
 }
 
 class CatalogModel(private val catalog: Catalog = SiteCatalog()) : ViewModel() {
@@ -91,11 +98,13 @@ class CatalogModel(private val catalog: Catalog = SiteCatalog()) : ViewModel() {
     /** One step back: from a collection to the list of collections, otherwise to the home screen. */
     fun back() = open(state.value.parent)
 
-    fun filter(genre: Genre?, year: Int?) {
+    fun filter(genre: Genre?, year: Int?, byRating: Boolean = false) {
         val section = state.value.section ?: return
         listing?.cancel()
+        val ranked = byRating && year == null
         state.update {
-            it.copy(genre = genre, year = year, page = Page(emptyList(), Filters.url(section, genre, year)),
+            it.copy(genre = genre, year = year, byRating = ranked,
+                page = Page(emptyList(), Filters.url(section, genre, year ?: Filters.years().first().takeIf { ranked })),
                 loading = false, failed = false)
         }
         load()
@@ -118,7 +127,7 @@ class CatalogModel(private val catalog: Catalog = SiteCatalog()) : ViewModel() {
                 state.update { it.copy(byRating = byRating) }
                 if (now.heading.isNotBlank()) search(now.heading)
             }
-            now.section != null -> filter(now.genre, if (byRating) now.year ?: Filters.years().first() else null)
+            now.section != null -> filter(now.genre, if (byRating) now.year else null, byRating)
         }
     }
 
@@ -142,10 +151,27 @@ class CatalogModel(private val catalog: Catalog = SiteCatalog()) : ViewModel() {
         listing = viewModelScope.launch {
             state.update { it.copy(loading = true, failed = false) }
             try {
-                val result = catalog.page(url)
+                val ranked = state.value.allYearsRanked
+                val section = state.value.section
+                val genre = state.value.genre
+                fun older(link: String) = if (ranked && section != null) yearOf(link)?.takeIf { it > MIN_YEAR }
+                    ?.let { Filters.url(section, genre, it - 1) } else null
+                var target = url
+                var result: Page
+                while (true) {
+                    try {
+                        result = catalog.page(target)
+                        break
+                    } catch (e: IOException) {
+                        // A year without titles (404 or an empty page) is skipped in all-years mode.
+                        val empty = e is HttpStatusException && e.statusCode == 404 || e.message == "Missing cards"
+                        target = if (empty) older(target) ?: throw e else throw e
+                    }
+                }
+                val link = target
                 state.update {
                     val all = (it.page.movies + result.movies).distinctBy(Movie::url)
-                    it.copy(page = Page(all, result.next?.takeUnless { link -> link == url }), loading = false)
+                    it.copy(page = Page(all, result.next?.takeUnless { n -> n == link } ?: older(link)), loading = false)
                 }
             } catch (_: IOException) {
                 state.update { it.copy(loading = false, failed = true) }

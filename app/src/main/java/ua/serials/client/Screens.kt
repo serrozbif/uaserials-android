@@ -281,7 +281,7 @@ class ListingScreen(private val env: UiEnv) : LinearLayout(env.context) {
                 add(Chip(env).bind(R.drawable.ic_menu, "Жанр: ${s.genre?.label ?: "усі"}", primary = s.genre != null).apply {
                     setOnClickListener {
                         env.actions.pick("Жанр", listOf("Усі") + genres.map { it.label }, s.genre?.label ?: "Усі") { i ->
-                            env.actions.filter(genres.getOrNull(i - 1), state.year)
+                            env.actions.filter(genres.getOrNull(i - 1), state.year, state.sortedByRating)
                         }
                     }
                 })
@@ -289,7 +289,7 @@ class ListingScreen(private val env: UiEnv) : LinearLayout(env.context) {
             add(Chip(env).bind(R.drawable.ic_calendar, "Рік: ${s.year ?: "усі"}", primary = s.year != null).apply {
                 setOnClickListener {
                     env.actions.pick("Рік", listOf("Усі") + years.map { it.toString() }, s.year?.toString() ?: "Усі") { i ->
-                        env.actions.filter(state.genre, years.getOrNull(i - 1))
+                        env.actions.filter(state.genre, years.getOrNull(i - 1), state.sortedByRating)
                     }
                 }
             })
@@ -304,7 +304,7 @@ class ListingScreen(private val env: UiEnv) : LinearLayout(env.context) {
             })
         }
         if (filters && (s.genre != null || s.year != null)) {
-            add(Chip(env).bind(R.drawable.ic_close, "Скинути").apply { setOnClickListener { env.actions.filter(null, null) } })
+            add(Chip(env).bind(R.drawable.ic_close, "Скинути").apply { setOnClickListener { env.actions.filter(null, null, false) } })
         }
     }
 

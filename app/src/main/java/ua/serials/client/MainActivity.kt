@@ -151,7 +151,7 @@ class MainActivity : ComponentActivity(), Actions {
     override fun loadMore() = model.load()
     override fun loadCollections() = model.loadCollections()
     override fun search(query: String) = model.search(query)
-    override fun filter(genre: Genre?, year: Int?) = model.filter(genre, year)
+    override fun filter(genre: Genre?, year: Int?, byRating: Boolean) = model.filter(genre, year, byRating)
     override fun sort(byRating: Boolean) = model.sort(byRating)
     override fun rate(movie: Movie) = model.rate(movie)
     override fun pick(title: String, options: List<String>, selected: String, onPick: (Int) -> Unit) {
