@@ -1,0 +1,8 @@
+HSPLua/serials/client/**;->**(**)**
+HSPLandroidx/compose/**;->**(**)**
+HSPLandroidx/lifecycle/**;->**(**)**
+HSPLcoil/**;->**(**)**
+HSPLkotlinx/coroutines/**;->**(**)**
+Lua/serials/client/**;
+Landroidx/compose/**;
+Lcoil/**;

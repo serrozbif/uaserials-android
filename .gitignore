@@ -1,0 +1,11 @@
+.gradle/
+.kotlin/
+.idea/
+build/
+local.properties
+*.jks
+*.keystore
+.DS_Store
+*.apk
+*.idsig
+UASerials-source.zip
