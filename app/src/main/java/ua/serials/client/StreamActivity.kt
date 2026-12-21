@@ -349,12 +349,12 @@ class StreamActivity : ComponentActivity() {
             episode = id
             startAt = progress.positionOnce(page, id) ?: 0L
             picked = season to episodeIndex
-            awaiting = true
             if (state.season == season && state.episode == episodeIndex && state.episodes.size > 1) {
                 // The player does not reload the episode that is already selected: step away and back.
                 select("episodes", if (episodeIndex == 0) 1 else 0)
                 delay(1200)
             }
+            awaiting = true
             select("episodes", episodeIndex)
             var waited = 0
             while (next == null && phase == Phase.Starting && waited < 25000) {
