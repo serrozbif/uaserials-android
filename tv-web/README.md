@@ -19,6 +19,18 @@ LIVE=1 node --test test/*.test.mjs   # і на живому сайті (близ
 
 Залежностей немає, потрібен Node 20+. `dev/probe.html` (локальний сервер віддає її як `/probe.html`) перевіряє можливості телевізора.
 
+## Встановлення на телевізор
+
+Адреса: `https://serrozbif.github.io/uaserials-android/` (гілка `gh-pages` — копія `public/`).
+
+1. Відкрийте на телевізорі TV Browser і перевірте, що адреса вище відкривається.
+2. В адресному рядку введіть `hisense://debug`. Відкриється форма встановлення.
+3. App Name: `UASerials`. App Url: `https://serrozbif.github.io/uaserials-android/index.html`.
+4. Thumbnail (і IconSmall, IconLarge, якщо є): `https://serrozbif.github.io/uaserials-android/icon.png`. Resolution, якщо є: 1920x1080.
+5. Натисніть Install. Плитка з’являється серед застосунків (іноді після вимкнення й увімкнення телевізора).
+
+Поля взято з неофіційних джерел ([vidaa-edge](https://github.com/weinzii/vidaa-edge), [vidaa-appstore](https://github.com/trialuser/vidaa-appstore)): обов’язкові лише назва й адреса, значки — PNG. На новіших прошивках цей спосіб може не працювати.
+
 ## Пауза для uaserials.com
 
 Після бану (28.12.2026) ні застосунок, ні проксі не звертаються до uaserials.com до 31.12.2026 17:00 UTC. Налаштування одне: `SITE_PAUSED_UNTIL` у `public/js/config.js`. Пауза минає сама; щоб зняти раніше, поставте `''`.
