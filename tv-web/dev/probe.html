@@ -1,0 +1,90 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+  <meta charset="utf-8">
+  <meta name="referrer" content="no-referrer">
+  <title>Перевірка телевізора</title>
+  <style>
+    body { margin: 0; background: #0b0d14; color: #fff; font: 24px sans-serif; }
+    #out { position: absolute; left: 40px; top: 30px; width: 900px; white-space: pre-wrap; word-wrap: break-word; }
+    video { position: absolute; right: 30px; top: 30px; width: 320px; height: 180px; background: #000; }
+  </style>
+</head>
+<body>
+  <div id="out">Перевірка триває близько 30 секунд...
+</div>
+  <video id="v" muted></video>
+  <script src="js/crypto.js"></script>
+  <script src="js/core.js"></script>
+  <script>
+    // Tells what this engine can do: CORS checks, HLS, speed of decryption, playback.
+    // It asks uaserials.com for nothing: decryption is timed on a saved sample and playback uses the video host.
+    (function () {
+      var C = window.UaCore;
+      var PLAYER = 'https://tortuga.tw/embed/2947';
+      var out = document.getElementById('out');
+      var v = document.getElementById('v');
+      var finished = false;
+      function get(url, done) {
+        var x = new XMLHttpRequest();
+        x.open('GET', url, true);
+        x.timeout = 20000;
+        x.onload = function () { done(x.status, x.responseText); };
+        x.onerror = x.ontimeout = function () { done(0, ''); };
+        x.send();
+      }
+      function log(text) {
+        out.appendChild(document.createTextNode(text + '\n'));
+        var x = new XMLHttpRequest();
+        x.open('POST', 'log', true);
+        x.send('probe ' + text);
+      }
+      function finish() {
+        if (finished) return;
+        finished = true;
+        v.pause();
+        log('ГОТОВО. Натисніть «Назад» або вийдіть із браузера.');
+      }
+      function play(url) {
+        get(url, function (status) { log('xhr playlist: ' + (status || 'blocked')); });
+        ['loadedmetadata', 'playing', 'error', 'seeked'].forEach(function (name) {
+          v.addEventListener(name, function () {
+            log('video ' + name + ' ' + v.videoWidth + 'x' + v.videoHeight + ' t=' + Math.round(v.currentTime) + (v.error ? ' code=' + v.error.code : ''));
+          });
+        });
+        v.src = url;
+        var result = v.play();
+        if (result && result['catch']) result['catch'](function (e) { log('play() ' + e.name); });
+        setTimeout(function () { log('after 12 s t=' + Math.round(v.currentTime)); v.currentTime = 600; }, 12000);
+        setTimeout(function () { log('after seek t=' + Math.round(v.currentTime)); finish(); }, 22000);
+      }
+      window.onerror = function (m) { log('jserror ' + m); };
+      // Whatever goes wrong, the page still says that it is done.
+      setTimeout(finish, 60000);
+      log('ua ' + navigator.userAgent);
+      log('window ' + window.innerWidth + 'x' + window.innerHeight + ' install-api=' + typeof window.Hisense_installApp);
+      log('hls="' + v.canPlayType('application/vnd.apple.mpegurl') + '" mse=' + !!window.MediaSource + ' storage=' + !!window.localStorage);
+      log('uaserials.com: no Access-Control-Allow-Origin header (saved answer of 28.12, not asked now)');
+      get('probe-sample.html', function (status, html) {
+        var started = Date.now();
+        var players = C.parsePlayers(html);
+        log('decrypt ' + players.length + ' players in ' + (Date.now() - started) + ' ms (saved sample)');
+      });
+      // The player page sends no CORS header either, so reading it shows that this engine does not check.
+      get(PLAYER, function (status) {
+        log('direct player page: ' + (status ? 'READABLE ' + status + ' (CORS not enforced)' : 'blocked (CORS enforced)'));
+      });
+      get('p?url=' + encodeURIComponent(PLAYER), function (status, page) {
+        log('player page via proxy: ' + status);
+        try {
+          play(C.parseEmbed(page).episodes[0].sources[0].url);
+        } catch (e) {
+          log('no stream: ' + e.message);
+          finish();
+        }
+      });
+      document.addEventListener('keydown', function (e) { log('key ' + e.keyCode); });
+    })();
+  </script>
+</body>
+</html>
