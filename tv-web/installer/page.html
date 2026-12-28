@@ -1,0 +1,186 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+<meta charset="utf-8">
+<title>Встановлення UASerials</title>
+<style>
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body { background: #0b0d14; color: #fff; font-family: Roboto, "Helvetica Neue", Arial, sans-serif; font-size: 32px; line-height: 44px; padding: 40px 80px; }
+h1 { font-size: 52px; line-height: 64px; margin-bottom: 28px; }
+h1 span { color: #ffda53; }
+button { display: inline-block; font: inherit; font-size: 38px; font-weight: bold; line-height: 48px; padding: 30px 48px; margin: 0 24px 24px 0; border-radius: 20px; border: 6px solid #3a4160; background: #1c202e; color: #fff; cursor: pointer; outline: none; }
+button:focus { background: #ffda53; border-color: #fff; color: #0b0d14; }
+.hidden { display: none; }
+#message { font-size: 38px; line-height: 52px; font-weight: bold; margin: 12px 0 20px; padding: 24px 32px; border-radius: 16px; background: #1c202e; border-left: 12px solid #6f9bff; }
+#message.good { border-color: #4cd07d; }
+#message.bad { border-color: #ff6b6b; }
+.row { color: #adb5cb; font-size: 28px; line-height: 40px; word-wrap: break-word; }
+.row b { color: #fff; font-weight: normal; }
+</style>
+</head>
+<body>
+<h1><span>UA</span>Serials для телевізора</h1>
+<div>
+  <button id="install">Встановити UASerials</button>
+  <button id="remove">Видалити UASerials</button>
+  <button id="secure" class="hidden">Відкрити захищену сторінку</button>
+</div>
+<div id="message">Перевіряю телевізор…</div>
+<div class="row">Функція встановлення: <b id="hasInstall">—</b></div>
+<div class="row">Функція видалення: <b id="hasRemove">—</b></div>
+<div class="row">Відповідь телевізора: <b id="answer">ще не було</b></div>
+<div class="row">Помилка: <b id="error">немає</b></div>
+<div class="row">Адреса сторінки: <b id="address"></b></div>
+<script>
+(function () {
+  'use strict';
+  // Only our own app: neither the page nor the server takes these values from outside.
+  var APP = {
+    id: 'UASerials_debug',
+    name: 'UASerials',
+    url: 'https://serrozbif.github.io/uaserials-android/index.html',
+    icon: 'https://serrozbif.github.io/uaserials-android/icon-400.png'
+  };
+  var WAIT = 30000;
+  var busy = false;
+
+  function byId(id) { return document.getElementById(id); }
+  function show(id, text) { byId(id).textContent = text; }
+  function say(text, kind) { show('message', text); byId('message').className = kind || ''; }
+  function has(name) { return typeof window[name] === 'function'; }
+
+  function describe(value) {
+    var text;
+    try { text = JSON.stringify(value); } catch (error) { text = String(value); }
+    return (text === undefined ? String(value) : text) + ' (' + typeof value + ')';
+  }
+
+  function send(event, details) {
+    var request = new XMLHttpRequest();
+    request.open('POST', '/log');
+    request.setRequestHeader('Content-Type', 'application/json');
+    request.send(JSON.stringify({ event: event, details: details }));
+  }
+
+  /** Names the TV adds to the page. Only the names are read, nothing is called. */
+  function tvNames() {
+    var found = {};
+    var level = window;
+    function keep(name) {
+      if (!/hisense|hiutils|vidaa|omi_platform|opera_omi/i.test(name)) return;
+      try { found[name] = typeof window[name]; } catch (error) { found[name] = 'unreadable'; }
+    }
+    while (level) { Object.getOwnPropertyNames(level).forEach(keep); level = Object.getPrototypeOf(level); }
+    return found;
+  }
+
+  function check(event) {
+    var ready = has('Hisense_installApp');
+    var ours = /^(www\.)?vidaahub\.com$/.test(location.hostname);
+    var secure = location.protocol === 'https:';
+    show('hasInstall', ready ? 'є' : 'немає');
+    show('hasRemove', has('Hisense_uninstallApp') ? 'є' : 'немає');
+    byId('secure').className = !ready && ours && !secure ? '' : 'hidden';
+    if (ready) say('Усе готово. Виберіть «Встановити UASerials» і натисніть OK.');
+    else if (!ours) say('Ця адреса не підходить. Відкрийте в браузері телевізора vidaahub.com.', 'bad');
+    else if (!secure) say('Тут функції встановлення немає. Натисніть «Відкрити захищену сторінку», а на попередження про сертифікат погодьтеся.', 'bad');
+    else say('Телевізор не дає цій сторінці функцію встановлення. Нічого не змінено.', 'bad');
+    send(event, { page: location.href, agent: navigator.userAgent, size: window.innerWidth + 'x' + window.innerHeight, names: tvNames() });
+    return ready;
+  }
+
+  /** Asks the launcher to redraw its app list, as the TV's own store does after an install. */
+  function refreshLauncher() {
+    var platform = window.omi_platform || window.opera_omi;
+    if (!platform || !platform.sendPlatformMessage) return 'not available';
+    try {
+      platform.sendPlatformMessage(JSON.stringify({
+        type: 'APPMessage', MsgType: 'appControl', action: 'updateAppState', source: 'browser', startAppType: 2,
+        param: { event: 'AllAppsUpdate', SubModuleName: 'AllApps', startFrom: '', appInfo: APP.id }
+      }));
+      return 'sent';
+    } catch (error) { return String(error); }
+  }
+
+  /** Runs one TV function and reports its callback, its error or its silence. */
+  function run(action, name, args, isSuccess, texts) {
+    var timer;
+    if (busy) return;
+    show('answer', 'ще не було');
+    show('error', 'немає');
+    if (!has(name)) {
+      check(action + ' without function');
+      show('error', 'функції ' + name + ' немає');
+      return;
+    }
+    busy = true;
+    say(texts.wait);
+    send(action + ' start', { name: name, args: args });
+    timer = setTimeout(function () {
+      busy = false;
+      show('answer', 'немає вже 30 секунд');
+      say('Телевізор мовчить. Перевірте, чи змінився список застосунків.', 'bad');
+      send(action + ' silence', {});
+    }, WAIT);
+    function answered() {
+      var values = Array.prototype.slice.call(arguments);
+      var good = isSuccess(values[0]);
+      clearTimeout(timer);
+      busy = false;
+      show('answer', values.length ? values.map(describe).join(', ') : 'порожня');
+      say(good ? texts.good : texts.bad, good ? 'good' : 'bad');
+      send(action + ' answer', { values: values.map(describe), success: good, launcher: good ? refreshLauncher() : 'not asked' });
+    }
+    try {
+      send(action + ' returned', { value: describe(window[name].apply(window, args.concat(answered))) });
+    } catch (error) {
+      clearTimeout(timer);
+      busy = false;
+      show('error', String(error));
+      say(texts.bad, 'bad');
+      send(action + ' error', { error: String(error), stack: String(error && error.stack) });
+    }
+  }
+
+  byId('install').onclick = function () {
+    // The callback gets an error code here: zero or nothing means installed.
+    run('install', 'Hisense_installApp', [APP.id, APP.name, APP.icon, APP.icon, APP.icon, APP.url, 'store'],
+      function (status) { return !status; },
+      { wait: 'Встановлюю…',
+        good: 'Телевізор відповів, що UASerials встановлено. Тепер поверніть DNS на автоматичний, вимкніть і ввімкніть телевізор.',
+        bad: 'Не встановлено. Нижче видно, що відповів телевізор.' });
+  };
+  byId('remove').onclick = function () {
+    // The other way round here: a true value means removed.
+    run('remove', 'Hisense_uninstallApp', [APP.id],
+      function (status) { return !!status; },
+      { wait: 'Видаляю…',
+        good: 'Телевізор відповів, що UASerials видалено.',
+        bad: 'Схоже, не видалено. Нижче видно, що відповів телевізор.' });
+  };
+  byId('secure').onclick = function () { location.href = 'https://vidaahub.com/'; };
+
+  document.addEventListener('keydown', function (event) {
+    var step = event.keyCode === 39 || event.keyCode === 40 ? 1 : event.keyCode === 37 || event.keyCode === 38 ? -1 : 0;
+    var buttons, at;
+    if (!step) return;
+    buttons = Array.prototype.filter.call(document.querySelectorAll('button'), function (button) { return button.className !== 'hidden'; });
+    at = buttons.indexOf(document.activeElement);
+    buttons[at < 0 ? 0 : Math.max(0, Math.min(buttons.length - 1, at + step))].focus();
+    event.preventDefault();
+  });
+  window.onerror = function (message, source, line) {
+    show('error', String(message));
+    send('page error', { message: String(message), line: line });
+  };
+
+  show('address', location.href);
+  byId('install').focus();
+  if (!check('open')) {
+    // Some TVs add their functions a moment after the page has loaded.
+    setTimeout(function () { if (!busy && has('Hisense_installApp')) check('functions appeared'); }, 3000);
+  }
+})();
+</script>
+</body>
+</html>

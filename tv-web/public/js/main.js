@@ -21,8 +21,10 @@
       if (name === 'ok') { event.preventDefault(); return document.activeElement.submit(); }
     }
     if (name === 'back') {
-      // On the home screen the key is left to the TV, which closes the app.
       if (app.pop()) event.preventDefault();
+      // An installed app has no address bar: Back on the home screen closes it. A held key does not.
+      // In an ordinary browser tab close() does nothing and the key keeps its usual meaning.
+      else if (!event.repeat) root.close();
       return;
     }
     event.preventDefault();

@@ -8,13 +8,15 @@ import { fileURLToPath } from 'node:url';
 const root = fileURLToPath(new URL('..', import.meta.url));
 const scripts = readdirSync(root + 'public/js').map((name) => `public/js/${name}`);
 
-test('shipped scripts and the probe are ES5', () => {
-  execFileSync(process.execPath, ['--expose-internals', 'test/check-es5.cjs', ...scripts, 'dev/probe.html'], { cwd: root, stdio: 'pipe' });
+const pages = ['dev/probe.html', 'installer/page.html'];
+
+test('shipped scripts, the probe and the installer page are ES5', () => {
+  execFileSync(process.execPath, ['--expose-internals', 'test/check-es5.cjs', ...scripts, ...pages], { cwd: root, stdio: 'pipe' });
 });
 
 test('no library calls newer than Chrome 47', () => {
   const newer = /\b(?:fetch\(|Promise\b|Object\.(?:assign|values|entries|fromEntries)\b|Array\.(?:from|of)\b|URLSearchParams\b|new URL\b|Symbol\b|Map\(|Set\(|IntersectionObserver\b|requestIdleCallback\b)|\.(?:includes|padStart|padEnd|flat|flatMap|finally|append|prepend|replaceWith|toggleAttribute|scrollIntoViewIfNeeded)\(|\.key === |\.code === /;
-  for (const name of [...scripts, 'dev/probe.html']) {
+  for (const name of [...scripts, ...pages]) {
     readFileSync(root + name, 'utf8').split('\n').forEach((line, index) => {
       // app.fetch is the app's own function, not the browser's.
       assert.doesNotMatch(line.replace(/app\.fetch\(/g, ''), newer, `${name}:${index + 1}`);
@@ -23,7 +25,8 @@ test('no library calls newer than Chrome 47', () => {
 });
 
 test('no CSS newer than Chrome 47', () => {
-  const css = readFileSync(root + 'public/app.css', 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+  const page = readFileSync(root + 'installer/page.html', 'utf8').match(/<style>([\s\S]*?)<\/style>/)[1];
+  const css = (readFileSync(root + 'public/app.css', 'utf8') + page).replace(/\/\*[\s\S]*?\*\//g, '');
   assert.doesNotMatch(css, /display:\s*(?:inline-)?grid|[\s;{](?:row-|column-)?gap\s*:|var\(|--[a-z]|aspect-ratio|:focus-visible|:is\(|:where\(|:has\(|\binset\s*:|\b(?:min|max|clamp)\(|place-(?:items|content)|position:\s*sticky|backdrop-filter/);
 });
 
